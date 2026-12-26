@@ -17,4 +17,9 @@ function emitQueueChanged(doctorId, payload) {
   }
 }
 
-module.exports = { setSocketServer, emitQueueChanged };
+function emitNotification(qrSecret, payload) {
+  if (!io || !qrSecret) return;
+  io.to(`token:${qrSecret}`).emit('notification:new', payload);
+}
+
+module.exports = { setSocketServer, emitQueueChanged, emitNotification };

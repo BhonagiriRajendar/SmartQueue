@@ -31,7 +31,7 @@ export default function ReceptionDesk({ queueOnly = false }) {
         if (!active) return;
         const departmentRows = departmentResponse.data.data;
         setDepartments(departmentRows);
-        setDoctors(doctorResponse.data.data.filter((doctor) => doctor.is_available));
+        setDoctors(doctorResponse.data.data);
         if (departmentRows.length) setDepartmentId(String(departmentRows[0].id));
       })
       .catch((requestError) => {
@@ -41,7 +41,8 @@ export default function ReceptionDesk({ queueOnly = false }) {
   }, []);
 
   const doctorsForDepartment = useMemo(() => doctors.filter((doctor) => (
-    String(doctor.department_ids || '').split(',').includes(String(departmentId))
+    doctor.is_available
+    && String(doctor.department_ids || '').split(',').includes(String(departmentId))
   )), [doctors, departmentId]);
 
   function updatePatient(field, value) {
@@ -125,6 +126,20 @@ export default function ReceptionDesk({ queueOnly = false }) {
     }
   }
 
+  async function updatePresence(tokenId, presenceStatus) {
+    try {
+      await queueAPI.updatePresence({
+        token_id: tokenId,
+        presence_status: presenceStatus,
+        reason: presenceStatus === 'ABSENT' ? 'Marked absent by reception' : 'Checked in by reception',
+      });
+      toast.success(presenceStatus === 'ABSENT' ? 'Patient marked absent.' : 'Patient checked in.');
+      await loadQueue();
+    } catch (requestError) {
+      toast.error(requestError.response?.data?.message || 'Presence could not be updated.');
+    }
+  }
+
   return (
     <PageWrapper title={title} subtitle="Create a visit-specific token. The QR contains only a random tracking link, never patient details.">
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
@@ -178,7 +193,7 @@ export default function ReceptionDesk({ queueOnly = false }) {
             <label className="w-full max-w-sm"><span className="label">Doctor queue</span><select className="input" value={doctorId} onChange={(event) => setDoctorId(event.target.value)}>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization}</option>)}</select></label>
           </div>
           {tokens.length === 0 ? <p className="rounded-xl bg-gray-50 p-6 text-center text-sm text-gray-500">No tokens in this queue today.</p> : (
-            <div className="table-wrapper"><table className="table"><thead><tr><th>Token</th><th>Patient</th><th>Status</th><th>Priority</th><th /></tr></thead><tbody>{tokens.map((token) => <tr key={token.id}><td className="font-bold">#{token.token_number}</td><td>{token.full_name}</td><td><StatusBadge status={token.status} /></td><td>{token.priority ? token.priority_category?.replace('_', ' ') : 'Standard'}</td><td>{['WAITING', 'APPROACHING', 'SKIPPED'].includes(token.status) && <button className="text-sm font-medium text-red-700 underline" onClick={() => cancelToken(token.id)}>Cancel</button>}</td></tr>)}</tbody></table></div>
+            <div className="table-wrapper"><table className="table"><thead><tr><th>Token</th><th>Patient</th><th>Status</th><th>Presence</th><th>Priority</th><th /></tr></thead><tbody>{tokens.map((token) => <tr key={token.id}><td className="font-bold">#{token.token_number}</td><td>{token.full_name}</td><td><StatusBadge status={token.status} /></td><td>{token.presence_status || 'NOT_CHECKED_IN'}</td><td>{token.priority ? token.priority_category?.replace('_', ' ') : 'Standard'}</td><td className="space-x-3">{token.presence_status === 'NOT_CHECKED_IN' && <button className="text-sm font-medium text-green-700 underline" onClick={() => updatePresence(token.id, 'PRESENT')}>Check in</button>}<button className="text-sm font-medium text-amber-700 underline" onClick={() => updatePresence(token.id, 'ABSENT')}>Absent</button>{['WAITING', 'APPROACHING', 'SKIPPED'].includes(token.status) && <button className="text-sm font-medium text-red-700 underline" onClick={() => cancelToken(token.id)}>Cancel</button>}</td></tr>)}</tbody></table></div>
           )}
         </section>
       )}

@@ -109,6 +109,16 @@ export const doctorsAPI = {
   update: (id, data) => api.put(`/doctors/${id}`, data),
   delete: (id) => api.delete(`/doctors/${id}`),
   getQueue: (id) => api.get(`/doctors/${id}/queue`),
+  setAvailability: (id, data) => api.post(`/doctors/${id}/availability`, data),
+  setSchedule: (id, data) => api.post(`/doctors/${id}/schedule`, data),
+  getWorkload: (params) => api.get('/doctors/workload', { params }),
+};
+
+export const trackingAPI = {
+  setLanguage: (qrSecret, locale) => api.put(`/track/${qrSecret}/language`, { locale }),
+  updatePreferences: (qrSecret, data) => api.put(`/track/${qrSecret}/preferences`, data),
+  subscribeDevice: (qrSecret, data) => api.post(`/track/${qrSecret}/devices`, data),
+  getVapidKey: (qrSecret) => api.get(`/track/${qrSecret}/vapid-key`),
 };
 
 // Queue
@@ -127,6 +137,9 @@ export const queueAPI = {
   assignPriority: (data) => api.post('/queue/priority', data),
   getDisplay: (doctorId) => api.get(`/queue/display/${doctorId}`),
   cancelToken: (tokenId) => api.post(`/queue/cancel/${tokenId}`),
+  checkIn: (qrSecret) => api.post(`/queue/check-in/${qrSecret}`),
+  updatePresence: (data) => api.post('/queue/presence', data),
+  reassign: (data) => api.post('/doctors/reassign', data),
 };
 
 // Notifications

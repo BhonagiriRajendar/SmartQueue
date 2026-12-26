@@ -1,0 +1,18 @@
+{
+  "patient_queue": "आपकी अस्पताल कतार",
+  "tracking_subtitle": "साइन इन किए बिना नवीनतम स्थिति देखें।",
+  "your_token": "आपका टोकन",
+  "department": "विभाग",
+  "doctor": "चिकित्सक",
+  "currently_serving": "वर्तमान में सेवा",
+  "patients_ahead": "आपसे पहले मरीज",
+  "estimated_wait": "अनुमानित प्रतीक्षा समय",
+  "not_guarantee": "गारंटी नहीं",
+  "updated": "अद्यतन",
+  "delay_disclaimer": "आपातस्थिति और अप्रत्याशित देरी अनुमान बदल सकती है।",
+  "check_in": "पहुंच की पुष्टि करें",
+  "check_in_success": "आपकी पहुंच की पुष्टि हो गई।",
+  "language": "भाषा",
+  "notifications": "कतार सूचनाएं",
+  "track_another": "दूसरा टिकट देखें"
+}

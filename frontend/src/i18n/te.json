@@ -1,0 +1,18 @@
+{
+  "patient_queue": "మీ ఆసుపత్రి వరుస",
+  "tracking_subtitle": "సైన్ ఇన్ లేకుండా తాజా స్థితిని చూడండి.",
+  "your_token": "మీ టోకెన్",
+  "department": "విభాగం",
+  "doctor": "వైద్యుడు",
+  "currently_serving": "ప్రస్తుతం సేవలందిస్తున్నది",
+  "patients_ahead": "మీ ముందు ఉన్న రోగులు",
+  "estimated_wait": "అంచనా వేయబడిన సమయం",
+  "not_guarantee": "హామీ కాదు",
+  "updated": "నవీకరించబడింది",
+  "delay_disclaimer": "అత్యవసర పరిస్థితులు మరియు అనూహ్య ఆలస్యం అంచనాను మార్చవచ్చు.",
+  "check_in": "రాకను నిర్ధారించండి",
+  "check_in_success": "మీ రాక నిర్ధారించబడింది.",
+  "language": "భాష",
+  "notifications": "వరుస నోటిఫికేషన్లు",
+  "track_another": "మరొక టికెట్‌ను చూడండి"
+}

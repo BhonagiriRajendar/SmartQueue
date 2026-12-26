@@ -1,6 +1,7 @@
 const queueService = require('../services/queueService');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
+const presenceService = require('../services/presenceService');
 
 const createToken = asyncHandler(async (req, res) => {
   const token = await queueService.createToken({
@@ -22,12 +23,24 @@ const callNext = asyncHandler(async (req, res) => {
 });
 
 const mutate = (action) => asyncHandler(async (req, res) => {
-  const data = await queueService.mutateToken(req.body.token_id, req.user, action, req.body.notes);
+  const data = await queueService.mutateToken(
+    req.body.token_id,
+    req.user,
+    action,
+    req.body.notes,
+    req.body.reason,
+  );
   res.json({ success: true, data });
 });
 
 const mutateFromParam = (action) => asyncHandler(async (req, res) => {
-  const data = await queueService.mutateToken(req.params.tokenId, req.user, action, req.body.notes);
+  const data = await queueService.mutateToken(
+    req.params.tokenId,
+    req.user,
+    action,
+    req.body.notes,
+    req.body.reason,
+  );
   res.json({ success: true, data });
 });
 
@@ -53,6 +66,21 @@ const publicDisplay = asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 });
 
+const updatePresence = asyncHandler(async (req, res) => {
+  const data = await presenceService.updatePresence(
+    req.body.token_id,
+    req.body.presence_status,
+    req.user,
+    req.body.reason,
+  );
+  res.json({ success: true, data });
+});
+
+const checkIn = asyncHandler(async (req, res) => {
+  const data = await presenceService.checkInBySecret(req.params.qrSecret);
+  res.json({ success: true, data });
+});
+
 module.exports = {
   createToken,
   callNext,
@@ -65,4 +93,6 @@ module.exports = {
   pause: setPaused(true),
   resume: setPaused(false),
   publicDisplay,
+  updatePresence,
+  checkIn,
 };

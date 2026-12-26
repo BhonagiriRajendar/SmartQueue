@@ -1,0 +1,18 @@
+{
+  "patient_queue": "Your hospital queue",
+  "tracking_subtitle": "Check your latest status without signing in.",
+  "your_token": "Your token",
+  "department": "Department",
+  "doctor": "Doctor",
+  "currently_serving": "Currently serving",
+  "patients_ahead": "Patients ahead",
+  "estimated_wait": "Estimated wait",
+  "not_guarantee": "Not a guarantee",
+  "updated": "Updated",
+  "delay_disclaimer": "Emergencies and unexpected delays can change this estimate.",
+  "check_in": "Confirm arrival",
+  "check_in_success": "Your arrival has been confirmed.",
+  "language": "Language",
+  "notifications": "Queue notifications",
+  "track_another": "Track another ticket"
+}

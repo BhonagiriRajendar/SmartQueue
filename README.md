@@ -1,435 +1,514 @@
-# SmartQueue — QR-Based Smart Hospital Queue Management System
+# SmartQueue — QR-Based Smart Hospital Queue Management
 
-> Eliminate physical queues. Patients scan a QR code and wait comfortably until their turn.
-
-[![Node.js](https://img.shields.io/badge/Node.js-18%2B-brightgreen)](https://nodejs.org)
-[![React](https://img.shields.io/badge/React-18-blue)](https://react.dev)
-[![MySQL](https://img.shields.io/badge/MySQL-8-orange)](https://mysql.com)
-[![Socket.IO](https://img.shields.io/badge/Socket.IO-4-black)](https://socket.io)
+SmartQueue is a hardware-free hospital queue system that gives patients a QR-based
+tracking link and helps receptionists, doctors, and administrators manage
+outpatient queues in real time.
 
 ---
 
-## Table of Contents
+## 1. Problem
 
-- [Overview](#overview)
-- [Current Implementation Status](#current-implementation-status)
-- [Target Features](#target-features)
-- [Architecture](#architecture)
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Database Setup](#database-setup)
-- [Configuration](#configuration)
-- [Running the Application](#running-the-application)
-- [Test Accounts](#test-accounts)
-- [API Documentation](#api-documentation)
-- [Project Structure](#project-structure)
-- [Privacy & Security](#privacy--security)
-- [Running Tests](#running-tests)
-- [Troubleshooting](#troubleshooting)
+Hospital outpatient queues often create:
 
----
+- Long physical waiting lines.
+- Uncertain waiting times.
+- Patients missing their turn when they leave the waiting area.
+- Poor support for elderly, pregnant, disabled, or mobility-limited patients.
+- Conflicting queue actions from multiple staff members.
+- No reliable distinction between a registered patient and a patient who has arrived.
+- Limited visibility of doctor availability and workload.
+- Difficulty for patients who do not understand English.
+- Weak audit trails for priority, presence, no-show, and reassignment decisions.
 
-## Overview
-
-SmartQueue is a full-stack hospital queue management system designed to help patients — especially elderly people, pregnant women, and people with disabilities — avoid physically standing in long queues.
-
-**How it works:**
-1. A receptionist registers a patient and assigns them to a doctor's queue.
-2. The system generates a unique token number and QR code for the visit.
-3. The patient receives a printed or digital QR ticket.
-4. The patient scans the QR code at any time to view their live queue position and estimated wait time.
-5. The doctor calls patients in order. Priority patients are served first.
-6. Real-time Socket.IO updates keep everyone informed.
-
-**No cameras, CCTV, IoT, or hardware required.** QR scanning uses the patient's smartphone camera only to read the code.
+SmartQueue addresses these problems without cameras, CCTV, sensors, IoT devices,
+or other hospital hardware. The patient only needs a QR ticket or tracking link.
 
 ---
 
-## Current Implementation Status
+## 2. Proposed Solution
 
-The current working vertical slice includes staff login with rotating refresh tokens, patient registration, doctor/department selection, transaction-safe token numbering, configurable daily numbering, persistent QR tickets, public patient tracking, priority-aware ordering, doctor queue actions, configurable recalled-token expiry, live Socket.IO queue/display updates, a public waiting-room screen, admin queue settings, and database-backed analytics.
+SmartQueue provides:
 
-The remaining requested modules are not yet implemented: user/doctor/department administration, Web Push, and the complete multilingual translation workflow. Existing components for these areas are starter assets and should not be treated as operational features.
+- QR-based patient tracking with opaque random tracking secrets.
+- Staff authentication with JWT, bcrypt, rotating refresh tokens, and role checks.
+- Transaction-safe token allocation and queue state transitions.
+- Dynamic waiting-time estimates using weighted doctor and department history.
+- Estimated time ranges, update timestamps, and delay disclaimers.
+- Patient presence check-in, absence tracking, grace periods, recall limits, and audit logs.
+- Configurable priority fairness and general-patient escalation.
+- Doctor availability states, schedules, workload reporting, and authorized reassignment.
+- Database-backed notification history and channel preferences.
+- Optional Web Push, FCM, and SMS provider adapters.
+- English, Telugu, and Hindi patient-facing localization.
+- Staff user administration APIs.
+- Public waiting-room displays containing token numbers only.
+- Printed and downloadable QR tickets.
 
-## Target Features
+### Current implementation status
 
-- Role-based staff authentication and authorization
-- Opaque QR tracking links containing no patient information
-- Real-time queue status, priority ordering, and coarse estimated wait times
-- Patient registration and printed/downloadable QR tickets
-- Public waiting-room display without patient names or other PII
-- Admin queue analytics and per-doctor queue settings
-- Requested future scope: staff and directory management, push notifications, and expanded localization
+The core modules are implemented in code. The optional external channels are
+provider adapters and require real credentials:
+
+- Web Push requires VAPID keys and browser support.
+- FCM requires provider credentials and endpoint configuration.
+- SMS requires an SMS gateway endpoint and API key.
+
+The automated suite currently covers unit/API-baseline behavior. It does not
+replace live MySQL concurrency testing, browser end-to-end testing, or production
+security/deployment validation.
 
 ---
 
-## Architecture
+## 3. Architecture
 
-```
-                    +-----------------------+
-                    |   React Frontend       |
-                    | (Vite + Tailwind CSS)  |
-                    |  Port: 5173            |
-                    +----------+------------+
-                               |
-                    HTTP REST + Socket.IO
-                               |
-                    +----------v------------+
-                    |   Express Backend      |
-                    |   (Node.js)            |
-                    |   Port: 5000           |
-                    +----------+------------+
-                               |
-                    mysql2 connection pool
-                               |
-                    +----------v------------+
-                    |      MySQL 8           |
-                    |  Database: smartqueue  |
-                    +------------------------+
+```text
+React Frontend (Vite)
+        |
+        | HTTP REST + Socket.IO
+        v
+Express / Node.js Backend
+        |
+        | mysql2 connection pool
+        v
+MySQL 8 Database
 ```
 
-### Database relationships and queue consistency
+### Main backend areas
 
-- `users` has one optional `doctors` profile; staff-auth refresh sessions are stored as hashed, revocable rows in `refresh_tokens`.
-- `doctors` and `departments` are many-to-many through `doctor_departments`. Each doctor has one `queue_settings` row.
-- `patients`, `doctors`, and `departments` are referenced by each `queue_tokens` visit. A token has a unique random QR secret and a unique `(doctor_id, token_number, token_date)` key.
-- `token_sequences` is keyed by `(doctor_id, token_date)`. Token creation locks that sequence row and inserts the token in one MySQL transaction.
-- A `queue_tokens` row has at most one `consultations` row, while patient notifications and priority changes are linked to the token; priority audit rows also record the staff user.
+```text
+backend/
+  src/
+    config/       Environment and MySQL pool
+    controllers/  HTTP request handlers
+    middleware/   Authentication, roles, validation, rate limits, errors
+    routes/       Express route definitions
+    services/     Queue, estimate, presence, notification, availability logic
+    sockets/      Socket.IO room authorization
+    utils/        API errors, crypto, async wrappers
+    server.js     HTTP and Socket.IO entry point
+  tests/          Jest unit and API-baseline tests
+```
 
-The schema bootstrap uses `CREATE ... IF NOT EXISTS` and does not drop existing databases/tables. It is not a migration runner: apply reviewed migrations when changing an existing deployment.
+### Main frontend areas
+
+```text
+frontend/
+  src/
+    components/   Layout, queue, QR, and UI components
+    contexts/     Authentication, Socket.IO, notifications
+    i18n/         English, Telugu, and Hindi resources
+    pages/        Patient, receptionist, doctor, and admin pages
+    services/     Axios API and Socket.IO clients
+```
+
+### Database design
+
+- `users` stores staff accounts and roles.
+- `refresh_tokens` stores hashed, rotating refresh sessions.
+- `patients` stores patient records created by authorized staff.
+- `doctors` and `departments` are linked through `doctor_departments`.
+- `queue_tokens` stores visit-specific token, priority, queue, and presence state.
+- `token_sequences` supports race-safe token allocation.
+- `consultations` stores start time, completion time, duration, and notes.
+- `notifications` stores channel, delivery status, attempts, deduplication, and read state.
+- `presence_logs`, `no_show_logs`, `queue_audit_logs`, and
+  `doctor_availability_logs` preserve operational audit history.
+- `doctor_reassignments` preserves authorized reassignment history.
+- `doctor_schedules` stores configured working schedules.
+- `patient_language_preferences` stores patient locale preferences.
+- `notification_preferences` and `notification_devices` store channel preferences.
+
+### Queue consistency
+
+- Critical queue operations use MySQL transactions.
+- Queue sequence rows and queue tokens are locked where necessary.
+- Queue state transitions are validated on the backend.
+- Transient deadlocks and lock wait failures are retried.
+- Socket.IO updates are emitted after database commits.
+- The public display and patient tracking page expose only approved fields.
 
 ---
 
-## Prerequisites
+## 4. Technology Stack
 
-- Node.js 18.0 or higher
-- npm 8.0 or higher
-- MySQL 8.0 or higher (running locally or remote)
+### Frontend
+
+- React 18
+- Vite 5
+- React Router
+- Axios
+- Tailwind CSS
+- Socket.IO Client
+- react-i18next / i18next
+- html5-qrcode
+- jsPDF
+- Recharts
+
+### Backend
+
+- Node.js 18+
+- Express.js
+- MySQL 8 with `mysql2`
+- JWT and bcrypt
+- Socket.IO
+- Express Validator
+- Helmet and CORS
+- Express Rate Limit
+- node-cron
+- qrcode
+- web-push
+- Winston/Morgan logging
+- Jest and Supertest
+
+### Database
+
+- MySQL 8
+- InnoDB
+- `utf8mb4`
+- Foreign keys, unique constraints, indexes, and transactions
+
+---
+
+## 5. Steps for Running the Project
+
+### 5.1 Prerequisites
+
+Install:
+
+- Node.js 18 or newer
+- npm
+- MySQL 8
 - Git
 
----
+Start MySQL before starting the backend.
 
-## Installation
+### 5.2 Install dependencies
 
-### 1. Clone the Repository
+```powershell
+cd C:\Users\bhona\smartqueue\backend
+npm install
 
-```bash
-git clone <repository-url>
-cd smartqueue
-```
-
-### 2. Install Backend Dependencies
-
-```bash
-cd backend
+cd ..\frontend
 npm install
 ```
 
-### 3. Install Frontend Dependencies
+### 5.3 Configure the backend
 
-```bash
-cd ../frontend
-npm install
+```powershell
+cd ..\backend
+Copy-Item .env.example .env
 ```
 
----
-
-## Database Setup
-
-### 1. Create the Database and Schema
-
-```bash
-mysql -u root -p < database/schema.sql
-```
-
-Or inside MySQL shell:
-```sql
-source /path/to/smartqueue/database/schema.sql
-```
-
-### 2. Load Seed Data
-
-```bash
-mysql -u root -p smartqueue < database/seed.sql
-```
-
-`seed.sql` is development-only and truncates existing application rows. Never run it against production data.
-
-### 3. Set Real Password Hashes
-
-The seed data contains placeholder hashes. Run this to set real bcrypt hashes:
-
-```bash
-cd backend
-cp .env.example .env
-# Edit .env with your database credentials, then:
-npm run seed:hash
-```
-
-Passwords set:
-- admin@smartqueue.com -> Admin@123
-- reception@smartqueue.com -> Reception@123
-- dr.sharma@smartqueue.com -> Doctor@123
-- dr.patel@smartqueue.com -> Doctor@123
-- dr.rao@smartqueue.com -> Doctor@123
-
----
-
-## Configuration
-
-### Backend (backend/.env)
-
-Copy backend/.env.example to backend/.env:
+Edit `backend\.env`:
 
 ```env
 NODE_ENV=development
 PORT=5000
 
-# MySQL
 DB_HOST=localhost
 DB_PORT=3306
 DB_USER=root
-DB_PASSWORD=your_password
+DB_PASSWORD=your_mysql_password
 DB_NAME=smartqueue
 
-# JWT (use long random strings - at least 32 chars)
-JWT_SECRET=your_very_long_jwt_secret
-JWT_EXPIRES_IN=8h
-JWT_REFRESH_SECRET=your_refresh_secret_different_from_jwt
+JWT_SECRET=your_long_random_access_secret
+JWT_EXPIRES_IN=15m
+JWT_REFRESH_SECRET=your_different_long_random_refresh_secret
 JWT_REFRESH_EXPIRES_IN=7d
 
-# Frontend URL (for CORS and QR code URLs)
 FRONTEND_URL=http://localhost:5173
-
-# Web Push - generate with: npx web-push generate-vapid-keys
-VAPID_PUBLIC_KEY=your_vapid_public_key
-VAPID_PRIVATE_KEY=your_vapid_private_key
-VAPID_EMAIL=mailto:admin@yourhospital.com
 ```
 
-**Generate VAPID keys:**
-```bash
-npx web-push generate-vapid-keys
+Use two different long random values for the JWT secrets.
+
+### 5.4 Prepare MySQL
+
+#### Fresh database
+
+```powershell
+cd C:\Users\bhona\smartqueue
+Get-Content -Raw .\database\schema.sql |
+  & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p
 ```
 
-### Frontend (frontend/.env)
+#### Existing database
 
-Copy frontend/.env.example to frontend/.env:
+Back up the database first:
+
+```powershell
+& "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqldump.exe" `
+  -u root -p smartqueue > C:\Users\bhona\smartqueue\smartqueue-backup.sql
+```
+
+Apply the versioned migration:
+
+```powershell
+Get-Content -Raw .\database\migrations\001_phase2_improvements.sql |
+  & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p smartqueue
+```
+
+Do not run `schema.sql` or `seed.sql` against an existing database that must
+preserve records.
+
+### 5.5 Load development seed data
+
+Only use this on a fresh development database:
+
+```powershell
+Get-Content -Raw .\database\seed.sql |
+  & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p smartqueue
+
+cd .\backend
+npm run seed:hash
+```
+
+The seed script truncates application tables. Never run it against production.
+
+### 5.6 Configure the frontend
+
+```powershell
+cd ..\frontend
+Copy-Item .env.example .env
+```
+
+For development, leave API and Socket.IO URLs empty so Vite uses its proxy:
 
 ```env
+VITE_API_URL=
+VITE_SOCKET_URL=
 VITE_APP_NAME=SmartQueue
 VITE_HOSPITAL_NAME=City General Hospital
 ```
 
-In development, the Vite proxy handles API and Socket.IO requests automatically. No VITE_API_URL needed.
+### 5.7 Start the backend
 
----
+Terminal 1:
 
-## Running the Application
-
-### Development Mode
-
-Terminal 1 (Backend):
-```bash
-cd backend
+```powershell
+cd C:\Users\bhona\smartqueue\backend
 npm run dev
 ```
-Server: http://localhost:5000
 
-Terminal 2 (Frontend):
-```bash
-cd frontend
+Backend:
+
+```text
+http://localhost:5000
+```
+
+Health check:
+
+```text
+http://localhost:5000/api/health
+```
+
+### 5.8 Start the frontend
+
+Terminal 2:
+
+```powershell
+cd C:\Users\bhona\smartqueue\frontend
 npm run dev
 ```
-App: http://localhost:5173
 
-### Production
+Frontend:
 
-```bash
-# Build frontend
-cd frontend && npm run build
-
-# Start backend
-cd ../backend && npm start
+```text
+http://localhost:5173
 ```
 
+### 5.9 Test accounts
+
+After running `npm run seed:hash`:
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | admin@smartqueue.com | Admin@123 |
+| Receptionist | reception@smartqueue.com | Reception@123 |
+| Doctor | dr.sharma@smartqueue.com | Doctor@123 |
+| Doctor | dr.patel@smartqueue.com | Doctor@123 |
+| Doctor | dr.rao@smartqueue.com | Doctor@123 |
+
+### 5.10 Main URLs
+
+- Login: `http://localhost:5173/login`
+- Patient tracking: `http://localhost:5173/track`
+- Waiting-room display: `http://localhost:5173/display/1`
+- Receptionist: `http://localhost:5173/receptionist`
+- Doctor: `http://localhost:5173/doctor`
+- Admin: `http://localhost:5173/admin`
+
+Replace `1` in the display URL with a real doctor ID.
+
 ---
 
-## Test Accounts
+## 6. Other Project-Related Information
 
-After running npm run seed:hash:
+### 6.1 Core workflows
 
-| Role         | Email                      | Password      |
-|:-------------|:---------------------------|:--------------|
-| Admin        | admin@smartqueue.com       | Admin@123     |
-| Receptionist | reception@smartqueue.com   | Reception@123 |
-| Doctor       | dr.sharma@smartqueue.com   | Doctor@123    |
-| Doctor       | dr.patel@smartqueue.com    | Doctor@123    |
-| Doctor       | dr.rao@smartqueue.com      | Doctor@123    |
+1. Receptionist registers a patient.
+2. The system creates a token and QR tracking link.
+3. The patient checks in through reception or the secure tracking link.
+4. The doctor calls the next eligible patient.
+5. The doctor starts and completes the consultation.
+6. The patient sees updated status and estimated waiting range.
+7. The public display shows only the current and next token numbers.
 
-Public pages (no login):
-- Patient tracking: http://localhost:5173/track
-- Waiting room display: http://localhost:5173/display/{doctorId}
+### 6.2 API documentation
 
----
+Base URL:
 
-## API Documentation
+```text
+http://localhost:5000/api
+```
 
-Base URL: http://localhost:5000/api
+Staff endpoints require:
 
-Staff endpoints require `Authorization: Bearer <accessToken>`. Successful responses use `{ "success": true, "data": ... }`.
+```text
+Authorization: Bearer <accessToken>
+```
 
-### Authentication
+Important endpoint groups:
 
-POST /auth/login
+- `/auth` — login, refresh, logout, current staff
+- `/users` — administrator staff management
+- `/departments` — active department directory
+- `/doctors` — doctor directory, queue, availability, schedule, workload, reassignment
+- `/patients` — patient registration and staff-only lookup
+- `/queue` — token creation, queue actions, presence, priority, and public display
+- `/track` — public tracking, language, notification preferences, and devices
+- `/notifications` — staff notification history
+- `/settings` — per-doctor queue policy
+- `/analytics` — administrator reports
+
+Successful responses use:
+
 ```json
-{ "email": "admin@smartqueue.com", "password": "Admin@123" }
-```
-Returns: { accessToken, refreshToken, user: { id, name, email, role } }
-
-`POST /auth/refresh` accepts `{ "refreshToken": "..." }`, rotates the refresh session, and returns new access and refresh tokens. `POST /auth/logout` revokes active refresh sessions for the authenticated staff account. `GET /auth/me` returns the authenticated staff member.
-
-### Directory and patient endpoints
-
-- `GET /departments` — public list of active departments (IDs, names, descriptions)
-- `GET /doctors` — list doctors and their department assignments (staff only)
-- `GET /doctors/:doctorId/queue` — today's queue; patient names are staff-only
-- `POST /patients` — receptionist/admin registration; fields: `full_name`, `age`, `gender`, `contact_number`, optional `address`
-- `GET /patients?search=` and `GET /patients/:id` — staff-only patient lookup
-
-### Queue endpoints
-
-- `POST /queue/token` — receptionist/admin; body: `patient_id`, `doctor_id`, `department_id`, optional `priority_category` and `priority_reason`; returns stable QR image and tracking URL
-- `GET /queue/token/:qrSecret` or `GET /track/:qrSecret` — public, rate-limited status and patient notifications; `qrSecret` is a 64-character random hex value
-- `POST /queue/call-next` — doctor/admin; body: `doctor_id`
-- `POST /queue/start`, `/queue/complete`, `/queue/skip` — doctor/admin; body includes `token_id`; completion optionally accepts `notes`
-- `POST /queue/recall/:tokenId` — doctor/admin; returns skipped patient to the end of the queue
-- `POST /queue/pause` and `/queue/resume` — doctor/admin; body: `doctor_id`
-- `POST /queue/priority` — receptionist/admin; body: `token_id`, optional `priority_category` and `reason`; changes are audited
-- `POST /queue/cancel/:tokenId` — receptionist/admin
-- `GET /queue/display/:doctorId` — public display data; contains token numbers only
-- `PUT /track/:qrSecret/notifications/:notificationId/read` — mark a notification read using the token's secure link
-
-### Admin reporting and queue settings
-
-- `GET /analytics/summary`, `/analytics/doctors`, `/analytics/weekly`, `/analytics/peak-hours` — admin-only reports over up to 31 calendar days; omit dates for the latest seven days
-- `GET /settings/:doctorId` — admin-only settings for a doctor queue
-- `PUT /settings/:doctorId` — update `fallback_duration_minutes` (1–60), `daily_reset`, `max_tokens_per_day` (1–500), and `recall_wait_minutes` (1–60)
-
-When `daily_reset` is false, queue token numbers continue across dates while daily issuance limits remain in effect. Recalled patients who remain waiting past `recall_wait_minutes` are automatically marked skipped by a once-per-minute server job and may be recalled by staff again. User administration, doctor/department mutation, Web Push, and complete multilingual translation remain planned.
-
----
-
-## Socket.IO Events
-
-Connect to: http://localhost:5000
-
-Client emits:
-- join:token { qrSecret } - Subscribe to token updates
-- join:doctor { doctorId } - Subscribe to doctor queue
-- join:display { doctorId } - Subscribe to waiting room display
-- leave:room { room } - Leave a joined room
-
-Server emits:
-- queue:updated { doctorId, tokens } - Staff queue changed; tracking secrets are omitted
-- token:status { ... } - Status changed for a subscribed opaque tracking token
-- display:updated { current_token, next_tokens } - Public waiting-room display changed
-
----
-
-## Project Structure
-
-```
-smartqueue/
-|-- backend/
-|   |-- src/
-|   |   |-- config/       # Environment and MySQL pool
-|   |   |-- controllers/  # HTTP handlers
-|   |   |-- middleware/   # Authentication, roles, validation, limits, errors
-|   |   |-- routes/       # Express routers
-|   |   |-- services/     # Queue operations, QR, estimates, notifications, sockets
-|   |   |-- sockets/      # Socket.IO room authorization
-|   |   |-- utils/        # API errors, crypto and async wrapper
-|   |   `-- server.js     # HTTP/Socket.IO entry point
-|   |-- tests/            # Jest unit and API-baseline tests
-|   `-- scripts/          # Development password hash helper
-|
-|-- frontend/
-|   `-- src/
-|       |-- App.jsx       # Routes and role guards
-|       |-- components/   # Layout, accessible UI, queue and QR widgets
-|       |-- contexts/     # Auth, Socket.IO and in-app notification state
-|       |-- pages/        # Admin overview/analytics/settings, receptionist, doctor, patient, display
-|       |-- services/     # Axios API and Socket.IO clients
-|       `-- utils/        # Formatters and English/Telugu/Hindi translation scaffold
-|
-`-- database/
-    |-- schema.sql        # MySQL tables, indexes and relationships
-    `-- seed.sql          # Development data (users, doctors, patients, tokens)
+{
+  "success": true,
+  "data": {}
+}
 ```
 
----
+### 6.3 Notification channels
 
-## Privacy and Security
+Notification records are stored in MySQL and include:
 
-- No PII in QR codes: QR codes contain only an opaque 64-hex random secret
-- No patient data on public displays: Waiting room shows only token numbers
-- bcrypt password hashing with 10 rounds
-- JWT short-lived access tokens (15m default) and hashed, rotating refresh sessions (7d default)
-- Rate limiting: 100 req/15min for API, 10 req/15min for auth endpoints
-- Express-validator checks on implemented mutation and public tracking endpoints
-- Priority audit log: every priority change logged with reason and staff ID
-- Priority policy: emergency cases follow clinical triage, NOT automatic system escalation
-- Helmet.js HTTP security headers
+- Event type
+- Channel
+- Delivery status
+- Attempt count
+- Last error
+- Deduplication key
+- Locale
+- Delivery time
+- Retry time
+- Read state
 
----
+The notification retry job runs every five minutes.
 
-## Running Tests
+Optional environment variables:
 
-```bash
-cd backend
+```env
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_EMAIL=mailto:admin@yourhospital.com
+
+FCM_SERVER_KEY=
+FCM_ENDPOINT=https://fcm.googleapis.com/fcm/send
+
+SMS_ENDPOINT=
+SMS_API_KEY=
+```
+
+### 6.4 Security and privacy
+
+- QR codes contain only opaque random tracking secrets.
+- Patient names and phone numbers are not placed inside QR codes.
+- Passwords use bcrypt.
+- Access tokens are short-lived.
+- Refresh sessions are hashed and rotated.
+- Server-side authorization is used for staff operations.
+- Public tracking validates the tracking secret on every request.
+- CORS, Helmet, validation, and rate limiting are configured.
+- Sensitive queue operations are audit logged.
+- The public waiting-room display contains token numbers only.
+
+### 6.5 Testing
+
+Backend tests:
+
+```powershell
+cd C:\Users\bhona\smartqueue\backend
 npm test
 ```
 
-Coverage includes:
-- `api.test.js`: health response, staff/admin route protection, malformed public token rejection
-- `auth.test.js`: access-token claims
-- `analytics.test.js`: default, reversed, and overlong date ranges
-- `token.test.js`: opaque tracking secret and QR URL privacy
-- `position.test.js` and `priority.test.js`: active queue order and explicit priority
-- `estimate.test.js`: fallback, historical average, and rounded estimate behavior
+Frontend lint:
 
-Run with coverage:
-```bash
-npm run test:coverage
+```powershell
+cd C:\Users\bhona\smartqueue\frontend
+npm run lint
 ```
 
----
+Frontend production build:
 
-## Troubleshooting
+```powershell
+cd C:\Users\bhona\smartqueue\frontend
+npm run build
+```
 
-**MySQL connection failed:**
-- Windows: net start MySQL80
-- Linux: sudo service mysql start
-- Verify DB_PASSWORD in backend/.env
+The current tests cover:
 
-**QR code scan goes nowhere:**
-- Check FRONTEND_URL in backend/.env matches your frontend URL
-- QR encodes: {FRONTEND_URL}/track/{qrSecret}
+- Authentication claims
+- API protection
+- Analytics date validation
+- QR secret privacy
+- Queue ordering
+- Priority fairness
+- Waiting-time estimation
+- Presence transitions
+- Transaction retry behavior
 
-**Socket.IO not updating:**
-- Verify backend is on port 5000
-- Check browser console for WebSocket errors
-- Vite proxy in vite.config.js handles /socket.io in development
+Not yet verified:
 
-**Login fails after seeding:**
-- Run: cd backend && npm run seed:hash
-- This sets real bcrypt hashes for all test accounts
+- Real MySQL concurrent registration at 10/50 simultaneous requests
+- Browser end-to-end workflows
+- Real Web Push, FCM, and SMS delivery
+- Production HTTPS and monitoring
+- Production backup/restore and rollback
+- Appointment scheduling
+- Multi-hospital tenant isolation
 
-**Push notifications not working:**
-- Generate VAPID keys: npx web-push generate-vapid-keys
-- Paste keys into backend/.env
-- Push notifications require HTTPS in production
+### 6.6 Troubleshooting
+
+**Access denied for MySQL user**
+
+Update `backend\.env`:
+
+```env
+DB_PASSWORD=your_actual_mysql_password
+```
+
+**Too many requests**
+
+The backend uses in-memory rate limiting. Restart the backend during development,
+or wait for the configured window to expire.
+
+**QR scan does not open tracking**
+
+Confirm `FRONTEND_URL` in `backend\.env` matches the frontend URL.
+
+**Socket.IO does not update**
+
+- Confirm the backend is running on port 5000.
+- Confirm Vite proxy configuration is active.
+- Check browser console errors.
+
+**Notification channel not working**
+
+- Configure the relevant provider variables.
+- For Web Push, generate VAPID keys.
+- For SMS and FCM, confirm the provider accepts the request format used by
+  `notificationService.js`.
 
 ---
 

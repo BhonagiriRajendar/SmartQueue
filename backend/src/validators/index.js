@@ -32,6 +32,11 @@ const queueSettings = [
   body('daily_reset').isBoolean().toBoolean(),
   body('max_tokens_per_day').isInt({ min: 1, max: 500 }).toInt(),
   body('recall_wait_minutes').isInt({ min: 1, max: 60 }).toInt(),
+  body('grace_period_minutes').isInt({ min: 1, max: 60 }).toInt(),
+  body('max_recall_count').isInt({ min: 0, max: 10 }).toInt(),
+  body('mandatory_check_in').isBoolean().toBoolean(),
+  body('priority_fairness_interval').isInt({ min: 1, max: 20 }).toInt(),
+  body('priority_escalation_minutes').isInt({ min: 1, max: 1440 }).toInt(),
 ];
 
 module.exports = {

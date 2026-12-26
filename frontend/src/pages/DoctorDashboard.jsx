@@ -12,6 +12,7 @@ export default function DoctorDashboard() {
   const [doctor, setDoctor] = useState(null);
   const [queue, setQueue] = useState([]);
   const [paused, setPaused] = useState(false);
+  const [availabilityStatus, setAvailabilityStatus] = useState('AVAILABLE');
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -22,6 +23,7 @@ export default function DoctorDashboard() {
       if (!assigned) throw new Error('No doctor profile is assigned to this account.');
       setDoctor(assigned);
       setPaused(Boolean(assigned.queue_paused));
+      setAvailabilityStatus(assigned.availability_status || 'AVAILABLE');
       const queueResponse = await doctorsAPI.getQueue(assigned.id);
       setQueue(queueResponse.data.data.tokens);
     } catch (error) {
@@ -55,6 +57,12 @@ export default function DoctorDashboard() {
       if (action === 'recall') await queueAPI.recallToken(tokenId);
       if (action === 'pause') await queueAPI.pauseQueue({ doctor_id: doctor.id });
       if (action === 'resume') await queueAPI.resumeQueue({ doctor_id: doctor.id });
+      if (action === 'availability') {
+        await doctorsAPI.setAvailability(doctor.id, {
+          status: availabilityStatus,
+          reason: 'Updated by the assigned doctor',
+        });
+      }
       await load();
       toast.success(action === 'call' ? 'Next patient called.' : 'Queue updated.');
     } catch (error) {
@@ -70,6 +78,16 @@ export default function DoctorDashboard() {
       <div className="flex flex-wrap gap-3">
         <button className="btn btn-primary btn-lg" disabled={!doctor || !next || Boolean(active) || paused} onClick={() => perform('call')}>Call next patient</button>
         <button className="btn btn-secondary btn-lg" disabled={!doctor} onClick={() => perform(paused ? 'resume' : 'pause')}>{paused ? 'Resume queue' : 'Pause queue'}</button>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          Availability
+          <select className="input" value={availabilityStatus} onChange={(event) => setAvailabilityStatus(event.target.value)}>
+            <option value="AVAILABLE">Available</option>
+            <option value="BUSY">Busy</option>
+            <option value="ON_BREAK">On break</option>
+            <option value="UNAVAILABLE">Unavailable</option>
+          </select>
+        </label>
+        <button className="btn btn-secondary btn-md" disabled={!doctor} onClick={() => perform('availability')}>Update availability</button>
       </div>
       {loading ? <div className="card animate-pulse">Loading today’s queue…</div> : queue.length === 0 ? (
         <div className="card text-center"><h2 className="font-bold">No patients waiting</h2><p className="mt-1 text-sm text-gray-500">New check-ins will appear here automatically.</p></div>
@@ -80,6 +98,7 @@ export default function DoctorDashboard() {
               <div>
                 <div className="flex flex-wrap items-center gap-3"><span className="text-2xl font-black text-primary-700">#{token.token_number}</span><StatusBadge status={token.status} />{token.priority === 1 && <span className="badge-purple">{token.priority_category?.replace('_', ' ')}</span>}</div>
                 <p className="mt-2 text-base font-semibold">{token.full_name}</p>
+                <p className="mt-1 text-sm text-gray-500">Presence: {token.presence_status || 'NOT_CHECKED_IN'}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {token.status === 'CALLED' && <button className="btn btn-primary btn-md" onClick={() => perform('start', token.id)}>Start consultation</button>}

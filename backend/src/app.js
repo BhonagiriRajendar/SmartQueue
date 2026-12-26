@@ -22,6 +22,8 @@ app.use('/api/queue', require('./routes/queue'));
 app.use('/api/track', require('./routes/tracking'));
 app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/settings', require('./routes/settings'));
+app.use('/api/users', require('./routes/users'));
+app.use('/api/notifications', require('./routes/notifications'));
 
 app.use(notFound);
 app.use(errorHandler);
